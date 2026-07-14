@@ -1,0 +1,5 @@
+generated_by_codex/
+*.zip
+*.log
+.DS_Store
+Thumbs.db
