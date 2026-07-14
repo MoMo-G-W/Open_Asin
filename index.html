@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Asin Opener</title>
+    <style>
+        body { margin: 0; padding: 0; background: transparent; }
+
+        #app {
+            display: none;
+            padding: 20px;
+            background-color: #f5f5f5;
+            height: 100vh;
+            box-sizing: border-box;
+            font-family: system-ui, sans-serif;
+            user-select: none;
+        }
+
+        h3 { color: #333; margin-bottom: 15px; text-align: center; }
+
+        /* --- 内部通知样式 --- */
+        #message-box {
+            margin: 15px auto 10px auto;
+            padding: 10px 15px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            max-width: 600px;
+            text-align: center;
+            display: none;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .browser-container {
+            display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+            max-width: 600px; margin: 0 auto;
+            min-height: 100px;
+        }
+
+        /* 默认隐藏所有浏览器卡片，让 JS 决定是否显示 */
+        .browser-card {
+            display: none;
+            background: white; border: 2px solid transparent; border-radius: 8px;
+            width: 90px; height: 90px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .browser-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }
+        .browser-card.active { border-color: #3b82f6; background-color: #eff6ff; }
+
+        .icon { font-size: 30px; margin-bottom: 5px; }
+        .name { font-size: 13px; color: #666; font-weight: 500; }
+        .settings-section {
+            max-width: 600px;
+            margin: 18px auto 0;
+            padding-top: 14px;
+            border-top: 1px solid #ddd;
+        }
+        .section-title { color: #333; font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+        .option-row {
+            display: flex; align-items: center; gap: 8px;
+            background: white; border: 1px solid #ddd; border-radius: 6px;
+            padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+        }
+        .option-row input { margin: 0; }
+        .option-main { font-size: 14px; color: #333; font-weight: 600; }
+        .option-sub { font-size: 12px; color: #666; margin-top: 2px; }
+        .confirm-panel {
+            display: none; padding: 18px; background: #f5f5f5; min-height: 100vh;
+            box-sizing: border-box; font-family: system-ui, sans-serif;
+        }
+        .confirm-card {
+            max-width: 520px; margin: 0 auto; background: white; border-radius: 8px;
+            padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+        }
+        .confirm-title { font-size: 16px; font-weight: 700; color: #222; margin-bottom: 8px; }
+        .confirm-message { font-size: 14px; color: #444; line-height: 1.5; margin-bottom: 12px; }
+        .confirm-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #333; margin-bottom: 14px; }
+        .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .confirm-btn {
+            border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer;
+            font-size: 14px; font-weight: 600;
+        }
+        .confirm-btn.secondary { background: #e5e7eb; color: #111827; }
+        .confirm-btn.primary { background: #2563eb; color: white; }
+
+
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <h3>默认浏览器设置</h3>
+
+        <div class="browser-container">
+            <div class="browser-card" data-browser-code="chrome" onclick="selectBrowser('chrome', 'Google Chrome')">
+                <div class="icon">🔵</div>
+                <div class="name">Chrome</div>
+            </div>
+            <div class="browser-card" data-browser-code="msedge" onclick="selectBrowser('msedge', 'Microsoft Edge')">
+                <div class="icon">🌊</div>
+                <div class="name">Edge</div>
+            </div>
+            <div class="browser-card" data-browser-code="firefox" onclick="selectBrowser('firefox', 'Mozilla Firefox')">
+                <div class="icon">🦊</div>
+                <div class="name">Firefox</div>
+            </div>
+            <div class="browser-card" data-browser-code="safari" onclick="selectBrowser('safari', 'Safari')">
+                <div class="icon">🧭</div>
+                <div class="name">Safari</div>
+            </div>
+            <div class="browser-card" data-browser-code="default" onclick="selectBrowser('default', '系统默认')">
+                <div class="icon">💻</div>
+                <div class="name">默认</div>
+            </div>
+            </div>
+        <div class="settings-section">
+            <div class="section-title">批量打开提醒</div>
+            <label class="option-row">
+                <input id="batch-reminder-enabled" type="checkbox" onchange="toggleBatchReminder(this.checked)">
+                <div>
+                    <div class="option-main">超过 10 个链接时提醒</div>
+                    <div class="option-sub">建议开启，避免一次打开过多页面；关闭后将直接执行</div>
+                </div>
+            </label>
+        </div>
+
+
+        <div id="message-box"></div>
+
+    </div>
+    <div id="batch-confirm" class="confirm-panel">
+        <div class="confirm-card">
+            <div class="confirm-title">批量打开确认</div>
+            <div id="batch-confirm-message" class="confirm-message"></div>
+            <label class="confirm-check">
+                <input id="batch-confirm-never" type="checkbox">
+                <span>下次不再提醒</span>
+            </label>
+            <div class="confirm-actions">
+                <button class="confirm-btn secondary" onclick="resolveBatchConfirm(false)">取消</button>
+                <button class="confirm-btn primary" onclick="resolveBatchConfirm(true)">打开</button>
+            </div>
+        </div>
+    </div>
+
+
+<script>
+    const CONFIRM_OPEN_THRESHOLD = 10;
+    const MAX_BATCH_OPEN = 20;
+
+    const DEFAULT_CONFIG = { code: 'default', name: '系统默认', batchReminderMode: 'confirm' };
+
+    let configDoc = {
+        _id: "cfg_browser",
+        data: { ...DEFAULT_CONFIG }
+    };
+
+    let _installedCodes = [];
+    let _batchConfirmResolver = null;
+
+    function loadSettings() {
+        const saved = utools.db.get(configDoc._id);
+        if (saved && saved.data) {
+            configDoc = saved;
+            configDoc.data = { ...DEFAULT_CONFIG, ...saved.data };
+        }
+    }
+
+    function saveSettings(successMessage) {
+        const result = utools.db.put(configDoc);
+
+        if (result && !result.error) {
+            configDoc._rev = result.rev;
+            if (successMessage) {
+                showInternalNotification('success', successMessage);
+            }
+            return true;
+        }
+
+        const errorMsg = result ? result.message : "未知错误";
+        showInternalNotification('error', `错误：配置写入数据库失败！(${errorMsg})`);
+        return false;
+    }
+    function showInternalNotification(type, message) {
+        const box = document.getElementById('message-box');
+        box.className = '';
+        box.classList.add(type);
+        box.innerHTML = message;
+        box.style.display = 'block';
+
+        setTimeout(() => {
+            box.style.display = 'none';
+        }, 4000);
+    }
+
+    function selectBrowser(code, name) {
+        configDoc.data = { ...DEFAULT_CONFIG, ...configDoc.data, code, name };
+        saveSettings(`已成功保存默认浏览器为: ${name}`);
+        renderUI(_installedCodes);
+    }
+
+    function toggleBatchReminder(enabled) {
+        const mode = enabled ? 'confirm' : 'silent';
+        configDoc.data = { ...DEFAULT_CONFIG, ...configDoc.data, batchReminderMode: mode };
+        const name = enabled ? '开启' : '关闭';
+        saveSettings(`已${name}批量打开提醒`);
+        renderUI(_installedCodes);
+    }
+    function renderUI(installedCodes) {
+        const cards = document.querySelectorAll('.browser-card');
+
+        if (installedCodes && installedCodes.length > 0) {
+            cards.forEach(card => {
+                const code = card.getAttribute('data-browser-code');
+                card.style.display = installedCodes.includes(code) ? 'flex' : 'none';
+            });
+        }
+
+        cards.forEach(card => {
+            const code = card.getAttribute('data-browser-code');
+            if (code === configDoc.data.code) {
+                card.classList.add('active');
+                card.style.display = 'flex';
+            } else {
+                card.classList.remove('active');
+            }
+        });
+
+        const batchReminder = document.getElementById('batch-reminder-enabled');
+        if (batchReminder) {
+            batchReminder.checked = configDoc.data.batchReminderMode !== 'silent';
+        }
+    }
+    // --- 插件入口 (使用 try/catch 确保启动) ---
+    utools.onPluginEnter(({ code, type, payload }) => {
+        try {
+            loadSettings();
+
+            if (code === 'settings') {
+                if (!window.preload || typeof window.preload.detectInstalledBrowsers !== 'function') {
+                     throw new Error('核心脚本(preload.js)未加载或已损坏。');
+                }
+
+                _installedCodes = window.preload.detectInstalledBrowsers();
+
+                renderUI(_installedCodes);
+
+                document.getElementById('app').style.display = 'block';
+                utools.setExpendHeight(430);
+
+            } else if (code === 'auto_open') {
+                if (!window.preload || typeof window.preload.openBrowsers !== 'function') {
+                    throw new Error('核心脚本(preload.js)未加载，无法打开浏览器。');
+                }
+
+                handleAutoOpen(payload).catch(e => {
+                    utools.showNotification(`批量打开失败: ${e.message}`);
+                    console.error('Batch Open Error:', e);
+                    utools.outPlugin();
+                });
+            } else if (code === 'copy_standard_links') {
+                utools.hideMainWindow(true);
+                handleCopyStandardLinks(payload);
+            }
+        } catch (e) {
+            utools.showNotification(`插件核心启动失败！请检查文件。错误信息: ${e.message}`);
+            console.error("Fatal Plugin Error:", e);
+        }
+    });
+
+    function normalizeAsin(value) {
+        return value.toUpperCase().replace(/^BO/, 'B0');
+    }
+
+    function extractAmazonUrls(input) {
+        const urls = input.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+        return urls
+            .map(url => url.replace(/[),.;，。；）]+$/g, ''))
+            .filter(url => /amazon\./i.test(url));
+    }
+
+    function extractAsins(input) {
+        const matches = input.match(/\bB[0O][A-Z0-9]{8}\b/gi) || [];
+        return matches.map(normalizeAsin);
+    }
+
+    function buildAmazonUrls(input) {
+        const cleanInput = String(input || '').trim();
+        const urls = [];
+        const seen = new Set();
+
+        const addUrl = (url) => {
+            if (!seen.has(url)) {
+                seen.add(url);
+                urls.push(url);
+            }
+        };
+
+        extractAmazonUrls(cleanInput).forEach(addUrl);
+        const textWithoutUrls = cleanInput.replace(/https?:\/\/[^\s"'<>]+/gi, ' ');
+        extractAsins(textWithoutUrls).forEach(asin => {
+            addUrl(`https://www.amazon.com/dp/${asin}`);
+        });
+
+        if (urls.length === 0 && cleanInput) {
+            const fixedAsin = normalizeAsin(cleanInput);
+            if (/^B[0O][A-Z0-9]{8}$/i.test(fixedAsin)) {
+                addUrl(`https://www.amazon.com/dp/${fixedAsin}`);
+            }
+        }
+
+        return urls;
+    }
+
+    function buildStandardAmazonUrls(input) {
+        const asins = extractAsins(String(input || ''));
+        const seen = new Set();
+
+        return asins.reduce((urls, asin) => {
+            if (!seen.has(asin)) {
+                seen.add(asin);
+                urls.push(`https://www.amazon.com/dp/${asin}`);
+            }
+            return urls;
+        }, []);
+    }
+
+    function copyRemainingUrls(urls) {
+        if (urls.length === 0) {
+            return;
+        }
+
+        const text = urls.join('\n');
+        if (typeof utools.copyText === 'function') {
+            utools.copyText(text);
+            return;
+        }
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).catch(err => {
+                console.error('Copy remaining URLs failed:', err);
+            });
+        }
+    }
+
+    function resolveBatchConfirm(confirmed) {
+        const neverRemind = document.getElementById('batch-confirm-never').checked;
+        document.getElementById('batch-confirm').style.display = 'none';
+
+        if (_batchConfirmResolver) {
+            _batchConfirmResolver({ confirmed, neverRemind });
+            _batchConfirmResolver = null;
+        }
+    }
+
+    function showBatchConfirm(message) {
+        document.getElementById('app').style.display = 'none';
+        document.getElementById('batch-confirm-message').textContent = message;
+        document.getElementById('batch-confirm-never').checked = false;
+        document.getElementById('batch-confirm').style.display = 'block';
+        utools.setExpendHeight(210);
+
+        return new Promise(resolve => {
+            _batchConfirmResolver = resolve;
+        });
+    }
+
+    async function confirmBatchOpen(urls) {
+        const urlsToOpen = urls.slice(0, MAX_BATCH_OPEN);
+        const remainingUrls = urls.slice(MAX_BATCH_OPEN);
+        const shouldRemind = configDoc.data.batchReminderMode !== 'silent';
+        const exceedsMaxOpen = urls.length > MAX_BATCH_OPEN;
+
+        if (exceedsMaxOpen) {
+            utools.showNotification(`为避免卡顿，仅打开前 ${MAX_BATCH_OPEN} 个；剩余 ${remainingUrls.length} 个已复制到剪贴板。`);
+
+            return { urlsToOpen, remainingUrls };
+        }
+
+        if (urls.length <= CONFIRM_OPEN_THRESHOLD || !shouldRemind) {
+            return { urlsToOpen, remainingUrls };
+        }
+
+        const result = await showBatchConfirm(`识别到 ${urls.length} 个链接，是否同时打开？`);
+
+        if (!result.confirmed) {
+            return null;
+        }
+
+        if (result.neverRemind) {
+            configDoc.data = { ...DEFAULT_CONFIG, ...configDoc.data, batchReminderMode: 'silent' };
+            saveSettings();
+        }
+
+        return { urlsToOpen, remainingUrls };
+    }
+
+    async function handleAutoOpen(input) {
+        const urls = buildAmazonUrls(input);
+        const batch = await confirmBatchOpen(urls);
+
+        if (!batch) {
+            utools.outPlugin();
+            return;
+        }
+
+        copyRemainingUrls(batch.remainingUrls);
+
+        if (batch.urlsToOpen.length > 0) {
+            utools.hideMainWindow(true);
+        }
+
+        window.preload.openBrowsers(batch.urlsToOpen, configDoc.data.code, configDoc.data.name);
+    }
+
+    function handleCopyStandardLinks(input) {
+        const urls = buildStandardAmazonUrls(input);
+
+        if (urls.length === 0) {
+            utools.showNotification('没有找到可转换的 ASIN。');
+            utools.outPlugin();
+            return;
+        }
+
+        copyRemainingUrls(urls);
+        utools.showNotification(`已复制 ${urls.length} 个标准 Amazon 链接。`);
+        utools.outPlugin();
+    }
+</script>
+</body>
+</html>
